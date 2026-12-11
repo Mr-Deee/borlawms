@@ -2,7 +2,6 @@ import UIKit
 import Flutter
 import FirebaseCore
 import FirebaseMessaging
-import GoogleMaps
 import UserNotifications
 
 @main
@@ -21,10 +20,6 @@ import UserNotifications
         }
         Messaging.messaging().delegate = self
         print("✅ Firebase configured")
-
-        // 🗺 Google Maps
-        GMSServices.provideAPIKey("AIzaSyC6UDM8O3wlMa5SNLHfcM8MGEFJ3ejc55U")
-        print("✅ Google Maps configured")
 
         // 🔔 Notifications — set delegate BEFORE requesting permission
         UNUserNotificationCenter.current().delegate = self

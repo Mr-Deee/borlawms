@@ -1,5 +1,5 @@
 # Uncomment this line to define a global platform for your project
-platform :ios, '15.0'
+platform :ios, '15.6'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -31,7 +31,6 @@ target 'Runner' do
   use_frameworks!
   use_modular_headers!
 
-  pod 'GoogleMaps'
   pod 'GeoFire', :git => 'https://github.com/mrdishant/geofire-objc'
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
@@ -47,20 +46,21 @@ post_install do |installer|
 
     target.build_configurations.each do |config|
       # Force iOS deployment target to 15.0 for ALL pods
-      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.6'
       config.build_settings['DEPLOYMENT_TARGET'] = '15.0'
 
       # Add location permission
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
         '$(inherited)',
-        'PERMISSION_LOCATION=1'
+        'PERMISSION_LOCATION=1',
+        'PERMISSION_MICROPHONE=1'
       ]
     end
   end
 
   # Set deployment target for the Pods project itself
   installer.pods_project.build_configurations.each do |config|
-    config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+    config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.6'
     config.build_settings['DEPLOYMENT_TARGET'] = '15.0'
   end
 
