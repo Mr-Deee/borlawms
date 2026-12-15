@@ -12,6 +12,7 @@ import '../../services/ledger.dart';
 import '../../services/sound_fx.dart';
 import '../../theme/borla_theme.dart';
 import '../../ui/kit.dart';
+import '../collector/enquiry_wait.dart';
 import '../../ui/shimmer.dart';
 import '../../services/comms.dart';
 import 'call_screen.dart';
@@ -357,6 +358,13 @@ class _BookingsScreenState extends State<BookingsScreen> {
                     ),
                   ]),
                   const SizedBox(height: 8),
+                  FilledButton.icon(
+                    onPressed: () => EnquiryWait.start(context, source: 'scheduled', sourceId: id, m: m),
+                    style: FilledButton.styleFrom(backgroundColor: BorlaColors.forest, minimumSize: const Size.fromHeight(48)),
+                    icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                    label: const Text('Ask if ready now – start live pickup', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(height: 8),
                 ],
                 Row(children: [
                   Expanded(
@@ -416,11 +424,23 @@ class _BookingsScreenState extends State<BookingsScreen> {
                   for (final b in bins) Tag('${b['bintypename'] ?? 'Bin'}'.split(' - ').last, color: BorlaColors.forest),
                 ]),
                 const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () => _navigate(m),
-                  icon: const Icon(Icons.navigation_rounded, size: 18),
-                  label: const Text('Directions'),
-                ),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _navigate(m),
+                      icon: const Icon(Icons.navigation_rounded, size: 18),
+                      label: const Text('Directions'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => EnquiryWait.start(context, source: 'plan', sourceId: _plans[i].key, m: m),
+                      icon: const Icon(Icons.notifications_active_rounded, size: 18),
+                      label: const Text('Ask if ready'),
+                    ),
+                  ),
+                ]),
               ]),
             ),
           ),

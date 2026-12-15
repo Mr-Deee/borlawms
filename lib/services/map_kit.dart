@@ -3,20 +3,54 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../theme/borla_theme.dart';
+import '../ui/kit.dart';
 import 'map_layers.dart';
 
 /// Map helpers shared by every map in the app.
 ///
 /// Maps are MapLibre (open source, native) with OpenFreeMap tiles: no API
 /// key, no usage limits, free for commercial use. The only requirement is
-/// the © OpenStreetMap attribution, which MapLibre's (i) button shows.
+/// the © OpenStreetMap attribution. The maps hide MapLibre's (i) button, so
+/// [showCredits] (Profile → Map data & credits) is where it is shown.
 /// Routes come from OSRM and addresses from Nominatim (services/routing.dart).
 class MapKit {
   MapKit._();
 
   static const LatLng accra = LatLng(5.6031, -0.1858);
+
+  static const _credits = [
+    ('© OpenStreetMap contributors', 'Map data', 'https://www.openstreetmap.org/copyright'),
+    ('OpenFreeMap', 'Map tiles', 'https://openfreemap.org'),
+    ('OpenMapTiles', 'Map schema', 'https://openmaptiles.org'),
+    ('MapLibre', 'Map engine', 'https://maplibre.org'),
+    ('OSRM', 'Routes', 'https://project-osrm.org'),
+    ('Nominatim', 'Addresses', 'https://nominatim.org'),
+  ];
+
+  /// The map attribution, which used to sit behind the (i) button on each map.
+  static Future<void> showCredits(BuildContext context) => showBorlaSheet(
+        context,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 24),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Grabber(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+              child: Text('Map data & credits', style: BorlaText.h2),
+            ),
+            for (final c in _credits)
+              ListTile(
+                title: Text(c.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(c.$2),
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+                onTap: () => launchUrl(Uri.parse(c.$3), mode: LaunchMode.externalApplication),
+              ),
+          ]),
+        ),
+      );
 
   static bool get isNight {
     final h = DateTime.now().hour;

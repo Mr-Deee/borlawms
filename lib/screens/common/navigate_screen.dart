@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -289,8 +288,7 @@ class _NavigateScreenState extends State<NavigateScreen> with TickerProviderStat
       logoEnabled: false,
       rotateGesturesEnabled: false,
       tiltGesturesEnabled: false,
-      attributionButtonPosition: AttributionButtonPosition.bottomLeft,
-      attributionButtonMargins: math.Point(10, 250 + MediaQuery.of(context).padding.bottom),
+      attributionEnabled: false, // credits live in Profile → Map data & credits
       onMapCreated: (c) => _map = c,
       onStyleLoadedCallback: _onStyleLoaded,
       onCameraMoveStarted: (reason) {

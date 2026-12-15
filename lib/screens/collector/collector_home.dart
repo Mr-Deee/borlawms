@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
@@ -36,6 +36,8 @@ class _CollectorHomeState extends State<CollectorHome> {
   final ValueNotifier<double> _tick = ValueNotifier(0);
   double _clock = 0;
   DateTime? _onlineSince;
+  LatLng? _here; // where the partner is right now, even while offline
+  bool _centred = false;
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _CollectorHomeState extends State<CollectorHome> {
       _clock += 0.06;
       _tick.value = _clock;
     });
+    _locate();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final active = await Jobs.activeJob();
       if (active != null && mounted) {
@@ -54,6 +57,31 @@ class _CollectorHomeState extends State<CollectorHome> {
       }
       if (mounted) setState(() {});
     });
+  }
+
+  /// Finds the partner as soon as the app opens and moves the camera there,
+  /// so the map never sits on the Accra default.
+  Future<void> _locate() async {
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) return;
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) _centre(LatLng(last.latitude, last.longitude));
+      final p = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)));
+      _centre(LatLng(p.latitude, p.longitude));
+    } catch (_) {}
+  }
+
+  void _centre(LatLng at) {
+    if (!mounted) return;
+    _here = at;
+    if (_mapReady) {
+      _map?.animateCamera(CameraUpdate.newLatLngZoom(at, 15));
+      _centred = true;
+    }
+    setState(() {});
   }
 
   void _onPresence() {
@@ -85,7 +113,11 @@ class _CollectorHomeState extends State<CollectorHome> {
     await c.setPadding(top: MediaQuery.of(context).padding.top + 70, bottom: 300);
     _mapReady = true;
     final p = Presence.I.last;
-    if (p != null) c.moveCamera(CameraUpdate.newLatLngZoom(LatLng(p.latitude, p.longitude), 14.5));
+    final at = p != null ? LatLng(p.latitude, p.longitude) : _here;
+    if (at != null && !_centred) {
+      c.animateCamera(CameraUpdate.newLatLngZoom(at, 15));
+      _centred = true;
+    }
     if (mounted) setState(() {});
   }
 
@@ -113,7 +145,7 @@ class _CollectorHomeState extends State<CollectorHome> {
           valueListenable: _tick,
           builder: (_, __, child) {
             final p = Presence.I.last;
-            final me = p == null ? null : LatLng(p.latitude, p.longitude);
+            final me = p == null ? _here : LatLng(p.latitude, p.longitude);
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted) return;
               _overlay?.show(
@@ -132,8 +164,7 @@ class _CollectorHomeState extends State<CollectorHome> {
             logoEnabled: false,
             rotateGesturesEnabled: false,
             tiltGesturesEnabled: false,
-            attributionButtonPosition: AttributionButtonPosition.bottomLeft,
-            attributionButtonMargins: math.Point(10, 300 + MediaQuery.of(context).padding.bottom),
+            attributionEnabled: false, // credits live in Profile → Map data & credits
             onMapCreated: (c) => _map = c,
             onStyleLoadedCallback: _onStyleLoaded,
           ),

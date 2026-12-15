@@ -23,6 +23,14 @@ class Job {
   String get payMethod => '${payment['method'] ?? method}';
   bool get paid => payStatus == 'paid';
 
+  /// Photos the customer snapped of odd-sized trash ("Custom bin" in the
+  /// client app): `bins[].image` URLs on the request.
+  List<String> get photos => [
+        if (m['bins'] is List)
+          for (final b in m['bins'] as List)
+            if (b is Map && '${b['image'] ?? ''}'.startsWith('http')) '${b['image']}',
+      ];
+
   LatLng? get pickup {
     final c = m['client_Coordinates'] ?? m['pickup'];
     if (c is! Map) return null;

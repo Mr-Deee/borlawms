@@ -93,7 +93,7 @@ class _PickerSheetState extends State<_PickerSheet> {
             logoEnabled: false,
             rotateGesturesEnabled: false,
             tiltGesturesEnabled: false,
-            attributionButtonPosition: AttributionButtonPosition.topRight,
+            attributionEnabled: false, // credits live in Profile → Map data & credits
             onCameraMoveStarted: (_) {
               if (!_moving) setState(() => _moving = true);
             },

@@ -8,6 +8,7 @@ import '../../push/push_router.dart';
 import '../../services/account.dart';
 import '../../services/catalog.dart';
 import '../../services/ledger.dart';
+import '../../services/map_kit.dart';
 import '../../services/presence.dart';
 import '../../services/sound_fx.dart';
 import '../../services/team.dart';
@@ -309,6 +310,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _link(Icons.support_agent_rounded, 'Help & complaints', () => Navigator.pushNamed(context, '/support')),
             _link(Icons.privacy_tip_outlined, 'Privacy policy',
                 () => Navigator.push(context, MaterialPageRoute(builder: (_) => const Privacypolicy()))),
+            _link(Icons.map_outlined, 'Map data & credits', () => MapKit.showCredits(context)),
             _link(Icons.info_outline_rounded, 'About Borla', () => Navigator.pushNamed(context, '/About')),
           ]),
         ),

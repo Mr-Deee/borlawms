@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
@@ -9,6 +9,7 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/account.dart';
+import '../../services/enquiry.dart';
 import '../../services/jobs.dart';
 import '../../services/ledger.dart';
 import '../../services/map_kit.dart';
@@ -30,6 +31,10 @@ import '../../services/comms.dart';
 ///  * wallet / MoMo – the server marks it paid, we just show ✓
 ///  * customer tapped "I've paid cash" – collector confirms receipt
 ///  * nothing yet – collector taps "Cash received" once money is in hand
+/// Test-only payment override: on in debug/profile builds, or in a release
+/// build made with `--dart-define=BORLA_TEST=true`. Never on in the store build.
+const bool kPaymentOverride = !kReleaseMode || bool.fromEnvironment('BORLA_TEST');
+
 class JobScreen extends StatefulWidget {
   const JobScreen({super.key, required this.requestId});
   final String requestId;
@@ -69,7 +74,7 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
     super.initState();
     if (!Jobs.isValidId(widget.requestId)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
+        if (mounted) Navigator.of(context).pop();
       });
       return;
     }
@@ -188,8 +193,8 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
     if (dest == null || _job?.status != 'accepted') {
       c.animateCamera(CameraUpdate.newLatLngZoom(me, 17));
     } else {
-      c.animateCamera(CameraUpdate.newLatLngBounds(MapKit.bounds([me, dest]),
-          left: 80, top: 80, right: 80, bottom: 80));
+      c.animateCamera(
+          CameraUpdate.newLatLngBounds(MapKit.bounds([me, dest]), left: 80, top: 80, right: 80, bottom: 80));
     }
   }
 
@@ -242,6 +247,10 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
 
     // fire-and-forget, each guarded on its own
     unawaited(Jobs.finish(j.id).timeout(const Duration(seconds: 10)).catchError((_) {}));
+    // A pickup that started from a booking or plan also completes that booking.
+    unawaited(Enquiry.completeSource({...j.m, '__id': j.id}, fare: j.fare, method: j.payMethod)
+        .timeout(const Duration(seconds: 10))
+        .catchError((_) {}));
     unawaited(Ledger.record(
       jobId: j.id,
       kind: 'pickup',
@@ -325,60 +334,72 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
       return;
     }
     CallScreen.start(context,
-        thread: j.id, toUid: j.clientUid, otherName: firstName(j.clientName), myName: context.read<PartnerAccount>().name);
+        thread: j.id,
+        toUid: j.clientUid,
+        otherName: firstName(j.clientName),
+        myName: context.read<PartnerAccount>().name);
   }
 
   @override
   Widget build(BuildContext context) {
     final j = _job;
-    return IncomingCallListener(
-      thread: widget.requestId,
-      myName: context.watch<PartnerAccount>().name,
-      child: Scaffold(
-      body: Stack(children: [
-        ValueListenableBuilder<double>(
-          valueListenable: _tick,
-          builder: (_, __, ___) => _mapView(),
-        ),
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 10,
-          left: 14,
-          right: 14,
-          child: Row(children: [
-            if (j != null && (j.status == 'accepted' || j.status == 'arrived'))
-              RoundGlassButton(icon: Icons.close_rounded, onTap: _cancel),
-            const Spacer(),
-            if (_info != null && j?.status == 'accepted')
-              Glass(
-                radius: 20,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Text('${_info!.etaText} · ${_info!.distanceText}',
-                    style: const TextStyle(fontWeight: FontWeight.w800)),
-              ),
-            const SizedBox(width: 10),
-            if (j != null)
-              StreamBuilder<int>(
-                stream: Comms.unread(j.id),
-                builder: (_, s) => Badge(
-                  isLabelVisible: (s.data ?? 0) > 0,
-                  label: Text('${s.data ?? 0}'),
-                  backgroundColor: BorlaColors.clay,
-                  child: RoundGlassButton(icon: Icons.chat_bubble_rounded, onTap: () => _openChat(j)),
-                ),
-              ),
-            const SizedBox(width: 8),
-            RoundGlassButton(
-              icon: Icons.center_focus_strong_rounded,
-              onTap: () {
-                _follow = true;
-                _fit();
-              },
+    // A live job must not be left by the system back button / swipe-back:
+    // the only ways out are Cancel, Done, or the customer cancelling.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        borlaToast(context, 'Finish or cancel this pickup before leaving.', error: true);
+      },
+      child: IncomingCallListener(
+        thread: widget.requestId,
+        myName: context.watch<PartnerAccount>().name,
+        child: Scaffold(
+          body: Stack(children: [
+            ValueListenableBuilder<double>(
+              valueListenable: _tick,
+              builder: (_, __, ___) => _mapView(),
             ),
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 10,
+              left: 14,
+              right: 14,
+              child: Row(children: [
+                if (j != null && (j.status == 'accepted' || j.status == 'arrived'))
+                  RoundGlassButton(icon: Icons.close_rounded, onTap: _cancel),
+                const Spacer(),
+                if (_info != null && j?.status == 'accepted')
+                  Glass(
+                    radius: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    child: Text('${_info!.etaText} · ${_info!.distanceText}',
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                const SizedBox(width: 10),
+                if (j != null)
+                  StreamBuilder<int>(
+                    stream: Comms.unread(j.id),
+                    builder: (_, s) => Badge(
+                      isLabelVisible: (s.data ?? 0) > 0,
+                      label: Text('${s.data ?? 0}'),
+                      backgroundColor: BorlaColors.clay,
+                      child: RoundGlassButton(icon: Icons.chat_bubble_rounded, onTap: () => _openChat(j)),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                RoundGlassButton(
+                  icon: Icons.center_focus_strong_rounded,
+                  onTap: () {
+                    _follow = true;
+                    _fit();
+                  },
+                ),
+              ]),
+            ),
+            Positioned(left: 10, right: 10, bottom: 10 + MediaQuery.of(context).padding.bottom, child: _panel()),
           ]),
         ),
-        Positioned(left: 10, right: 10, bottom: 10 + MediaQuery.of(context).padding.bottom, child: _panel()),
-      ]),
-    ),
+      ),
     );
   }
 
@@ -428,8 +449,7 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
         logoEnabled: false,
         rotateGesturesEnabled: false,
         tiltGesturesEnabled: false,
-        attributionButtonPosition: AttributionButtonPosition.bottomLeft,
-        attributionButtonMargins: math.Point(10, 340 + MediaQuery.of(context).padding.bottom),
+        attributionEnabled: false, // credits live in Profile → Map data & credits
         onMapCreated: (c) => _map = c,
         onStyleLoadedCallback: _onStyleLoaded,
         onCameraMoveStarted: (reason) {
@@ -492,7 +512,8 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
             radius: 22,
             backgroundColor: BorlaColors.khakiLight,
             child: Text(firstName(j.clientName)[0].toUpperCase(),
-                style: const TextStyle(fontFamily: BorlaText.display, fontWeight: FontWeight.w800, color: BorlaColors.khakiDeep)),
+                style: const TextStyle(
+                    fontFamily: BorlaText.display, fontWeight: FontWeight.w800, color: BorlaColors.khakiDeep)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -566,7 +587,10 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
       ]);
     } else if (status == 'cash_declared') {
       body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _banner(Icons.payments_rounded, BorlaColors.amber, '${firstName(j.clientName)} says they paid ${cedi(j.fare)} cash',
+        _banner(
+            Icons.payments_rounded,
+            BorlaColors.amber,
+            '${firstName(j.clientName)} says they paid ${cedi(j.fare)} cash',
             'Only confirm once the money is in your hand.'),
         const SizedBox(height: 12),
         SlideToConfirm(
@@ -576,7 +600,8 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
           onSubmit: () => Jobs.confirmCash(j),
         ),
         TextButton(
-          onPressed: () => borlaToast(context, 'Ask the customer to pay, or report it from Help if there\'s a dispute.', error: true),
+          onPressed: () => borlaToast(context, 'Ask the customer to pay, or report it from Help if there\'s a dispute.',
+              error: true),
           child: const Text('I didn\'t receive it', style: TextStyle(color: BorlaColors.clay)),
         ),
       ]);
@@ -585,7 +610,10 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
       // it themselves if the MoMo arrived straight on their own phone.
       body = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (status == 'processing')
-          _banner(Icons.hourglass_top_rounded, BorlaColors.sky, '${firstName(j.clientName)} is paying by ${j.payMethod}…',
+          _banner(
+              Icons.hourglass_top_rounded,
+              BorlaColors.sky,
+              '${firstName(j.clientName)} is paying by ${j.payMethod}…',
               'This updates by itself when the payment goes through.')
         else if (status == 'failed')
           _banner(Icons.error_outline_rounded, BorlaColors.clay, 'The ${j.payMethod} payment failed',
@@ -626,7 +654,38 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
         ),
       ]);
     }
-    return AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: KeyedSubtree(key: ValueKey(status), child: body));
+    final block = AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300), child: KeyedSubtree(key: ValueKey(status), child: body));
+    if (!kPaymentOverride || status == 'paid') return block;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      block,
+      const SizedBox(height: 6),
+      OutlinedButton.icon(
+        onPressed: _closing ? null : () => _overridePayment(j),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: BorlaColors.clay,
+          side: const BorderSide(color: BorlaColors.clay),
+        ),
+        icon: const Icon(Icons.bug_report_rounded),
+        label: const Text('TEST: override payment & close', style: TextStyle(fontWeight: FontWeight.w800)),
+      ),
+    ]);
+  }
+
+  /// Test override: marks the job paid without waiting for the server, then
+  /// closes it. The write is fire-and-forget so a slow network can't hang it.
+  Future<void> _overridePayment(Job j) async {
+    final ok = await confirm(context, 'Override payment?',
+        body: 'For testing only. Marks ${cedi(j.fare)} as paid and closes the job.', yes: 'Override & close', danger: true);
+    if (!ok || !mounted) return;
+    unawaited(Jobs.ref(j.id).update({
+      'payment/status': 'paid',
+      'payment/amount': j.fare,
+      'payment/confirmed_by_wms': true,
+      'payment/test_override': true,
+      'payment/confirmed_at': ServerValue.timestamp,
+    }).timeout(const Duration(seconds: 10)).catchError((_) {}));
+    await _close();
   }
 
   Future<void> _confirmDigital(Job j) async {
@@ -663,7 +722,8 @@ class _JobScreenState extends State<JobScreen> with TickerProviderStateMixin {
 
   Future<void> _cancel() async {
     if (!await confirm(context, 'Cancel this pickup?',
-        body: 'The customer is notified and the job goes back to other collectors. Frequent cancellations lower your priority.',
+        body:
+            'The customer is notified and the job goes back to other collectors. Frequent cancellations lower your priority.',
         yes: 'Cancel pickup',
         danger: true)) {
       return;

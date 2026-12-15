@@ -205,6 +205,30 @@ class _JobOfferScreenState extends State<JobOfferScreen> with SingleTickerProvid
                         _chip(Icons.account_balance_wallet_outlined, (j?.method ?? 'cash').toUpperCase()),
                         if (j?.discounted ?? false) _chip(Icons.local_offer_outlined, 'Referral discount'),
                       ]),
+                      if (j != null && j.photos.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 96,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: j.photos.length,
+                            separatorBuilder: (_, __) => const SizedBox(width: 8),
+                            itemBuilder: (_, i) => GestureDetector(
+                              onTap: () => showDialog(
+                                context: context,
+                                builder: (_) => Dialog(
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InteractiveViewer(child: Image.network(j.photos[i], fit: BoxFit.contain)),
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Image.network(j.photos[i], width: 120, height: 96, fit: BoxFit.cover),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
                       if (_claiming)
                         const Center(child: Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(color: BorlaColors.khaki)))
